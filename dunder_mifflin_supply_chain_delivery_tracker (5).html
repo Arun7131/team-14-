@@ -1,0 +1,2540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dunder Mifflin | Supply Chain & Delivery Tracker</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Leaflet.js CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    /* Leaflet map height & z-index fix */
+    #deliveryMap {
+      height: 430px;
+      width: 100%;
+      z-index: 1;
+      border-radius: 0.75rem;
+    }
+    /* Custom scrollbar for code viewer */
+    .code-scroll::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    .code-scroll::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .code-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    /* Truck marker pulse animation */
+    .truck-pin {
+      background: #0f2942;
+      border: 3px solid #f59e0b;
+      border-radius: 9999px;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 14px rgba(15, 41, 66, 0.45);
+      transition: transform 0.2s ease;
+    }
+    /* Slider transition */
+    .slide-fade {
+      transition: opacity 0.6s ease-in-out;
+    }
+    /* Toast animation */
+    @keyframes slideInRight {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+    .toast-enter {
+      animation: slideInRight 0.3s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container (replaces alert/confirm) -->
+  <div id="toastContainer" class="fixed top-20 right-4 z-[9999] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- ===================== DEDICATED LOGIN / SIGN-UP LANDING PAGE ===================== -->
+  <div id="loginPage" class="fixed inset-0 z-[200] bg-slate-100 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-5xl bg-white rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 border border-slate-200 my-auto">
+      <!-- Left Branding Panel -->
+      <div class="lg:col-span-5 bg-[#1e3a5f] text-white p-8 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+        <div class="relative z-10 space-y-6">
+          <div class="inline-flex items-center gap-3">
+            <div class="bg-white text-[#1e3a5f] px-3 py-1.5 rounded-lg font-extrabold tracking-tight leading-none text-center shadow">
+              <div class="text-sm">DUNDER</div>
+              <div class="text-[11px] tracking-widest border-t border-[#1e3a5f]/20 pt-0.5">MIFFLIN</div>
+            </div>
+            <span class="text-xs font-semibold uppercase tracking-widest text-amber-300">Logistics Portal</span>
+          </div>
+          <div class="space-y-3">
+            <h1 class="text-2xl sm:text-3xl font-extrabold leading-tight">
+              Supply Chain &amp; Live Fleet Tracker
+            </h1>
+            <p class="text-sm text-slate-200 leading-relaxed">
+              Sign in to access real-time Google Maps route tracking, live GPS coordinates, dispatch tracking IDs, and Scranton branch shipment history.
+            </p>
+          </div>
+          <div class="space-y-2.5 text-xs text-slate-200 pt-2">
+            <div class="flex items-center gap-2.5"><i class="fa-solid fa-location-crosshairs text-emerald-400"></i> Live GPS Location &amp; Accuracy Tracking</div>
+            <div class="flex items-center gap-2.5"><i class="fa-solid fa-route text-amber-400"></i> Google Maps &amp; Branch Route Polylines</div>
+            <div class="flex items-center gap-2.5"><i class="fa-solid fa-id-card-clip text-sky-400"></i> Instant DM-TRK Vehicle Tracking IDs</div>
+          </div>
+        </div>
+        <div class="relative z-10 mt-8 pt-4 border-t border-white/15 text-[11px] text-slate-300">
+          Scranton Branch &bull; Limitless Paper in a Paperless World
+        </div>
+      </div>
+
+      <!-- Right Auth Form Panel -->
+      <div class="lg:col-span-7 p-8 sm:p-10 flex flex-col justify-center">
+        <div class="max-w-md w-full mx-auto space-y-6">
+          <div>
+            <h2 id="pageAuthHeading" class="text-2xl font-bold text-slate-900">Welcome back</h2>
+            <p id="pageAuthSubheading" class="text-sm text-slate-500 mt-1">Sign in to continue to your Dunder Mifflin dashboard.</p>
+          </div>
+
+          <!-- Switch Tabs -->
+          <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl text-sm font-semibold">
+            <button id="pageTabLogin" onclick="setPageAuthTab('login')"
+              class="py-2 rounded-lg bg-white text-[#1e3a5f] shadow-sm transition">
+              Sign In
+            </button>
+            <button id="pageTabRegister" onclick="setPageAuthTab('register')"
+              class="py-2 rounded-lg text-slate-500 hover:text-slate-800 transition">
+              Create Account
+            </button>
+          </div>
+
+          <!-- Sign In Form -->
+          <form id="pageLoginForm" onsubmit="return handleSignIn(event)" class="space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+              <input id="pageLoginEmail" type="email" required value="michael@dundermifflin.com" placeholder="you@dundermifflin.com"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1e3a5f]" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+              <div class="relative">
+                <input id="pageLoginPassword" type="password" required value="paper123" placeholder="Enter your password"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-11 text-sm focus:outline-none focus:ring-2 focus:ring-[#1e3a5f]" />
+                <button type="button" onclick="togglePasswordVisibility('pageLoginPassword', this)" aria-label="Show or hide password"
+                  class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-sm px-1">
+                  <i class="fa-regular fa-eye"></i>
+                </button>
+              </div>
+            </div>
+            <p id="pageLoginError" class="hidden text-xs text-rose-600 font-medium bg-rose-50 p-2.5 rounded-lg border border-rose-200"></p>
+            <p id="pageLoginSuccess" class="hidden text-xs text-emerald-700 font-medium bg-emerald-50 p-2.5 rounded-lg border border-emerald-200"></p>
+            <button type="submit"
+              class="w-full py-2.5 rounded-xl bg-[#1e3a5f] hover:bg-[#163050] text-white font-semibold text-sm shadow-md transition">
+              Sign In to Dashboard
+            </button>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-600 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="font-semibold text-slate-800">Demo Account:</span>
+                <span class="font-mono ml-1">michael@dundermifflin.com</span> / <span class="font-mono">paper123</span>
+              </div>
+              <button type="button" onclick="handleDemoSignIn()" class="text-[#1e3a5f] font-bold hover:underline shrink-0">Fill &amp; Sign In as Demo User</button>
+            </div>
+          </form>
+
+          <!-- Create Account Form -->
+          <form id="pageRegisterForm" onsubmit="return handleSignUp(event)" class="hidden space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+              <input id="pageRegName" type="text" required placeholder="Pam Beesly"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1e3a5f]" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+              <input id="pageRegEmail" type="email" required placeholder="pam@dundermifflin.com"
+                class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1e3a5f]" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+              <div class="relative">
+                <input id="pageRegPassword" type="password" required minlength="4" placeholder="At least 4 characters"
+                  class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-11 text-sm focus:outline-none focus:ring-2 focus:ring-[#1e3a5f]" />
+                <button type="button" onclick="togglePasswordVisibility('pageRegPassword', this)" aria-label="Show or hide password"
+                  class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-sm px-1">
+                  <i class="fa-regular fa-eye"></i>
+                </button>
+              </div>
+            </div>
+            <p id="pageRegError" class="hidden text-xs text-rose-600 font-medium bg-rose-50 p-2.5 rounded-lg border border-rose-200"></p>
+            <p id="pageRegSuccess" class="hidden text-xs text-emerald-700 font-medium bg-emerald-50 p-2.5 rounded-lg border border-emerald-200"></p>
+            <button type="submit"
+              class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm shadow-md transition">
+              Create Account &amp; Enter
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Authenticated Application Wrapper -->
+  <div id="appDashboard" class="hidden flex flex-col min-h-screen">
+  <!-- Top Navigation Header -->
+  <header class="bg-[#0f2942] text-white shadow-lg sticky top-0 z-50 border-b-4 border-amber-500">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-3 cursor-pointer" onclick="switchView('dashboard')">
+        <div class="bg-white text-[#0f2942] px-2.5 py-1 rounded-md font-extrabold tracking-tight leading-none text-center shadow-sm">
+          <div class="text-xs sm:text-sm">DUNDER</div>
+          <div class="text-[10px] sm:text-xs tracking-widest border-t border-[#0f2942]/20 pt-0.5">MIFFLIN</div>
+        </div>
+        <div class="hidden sm:block">
+          <h1 class="font-bold text-base leading-tight">Supply Chain &amp; Delivery Tracker</h1>
+          <p class="text-[11px] text-slate-300">India Logistics Network &bull; Bengaluru Central Hub</p>
+        </div>
+      </div>
+
+      <!-- Navigation & Auth Actions -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button onclick="switchView('dashboard')" id="navDashboardBtn"
+          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-white/15 hover:bg-white/25 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-truck-fast text-amber-400"></i>
+          <span class="hidden md:inline">Dashboard</span>
+        </button>
+
+        <button onclick="scrollToAdminSection()" id="navAdminBtn"
+          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-white/10 hover:bg-white/25 border border-white/20 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-shield-halved text-emerald-400"></i>
+          <span class="hidden md:inline">Admin Block</span>
+        </button>
+
+        <button onclick="openSourceModal()"
+          class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-amber-500 hover:bg-amber-400 text-[#0f2942] font-semibold transition flex items-center gap-1.5 shadow-sm">
+          <i class="fa-solid fa-code"></i>
+          <span class="hidden sm:inline">Project Files</span>
+          <span class="sm:hidden">Code</span>
+        </button>
+
+        <!-- Auth Area (Logged Out) -->
+        <div id="authLoggedOut" class="flex items-center gap-2">
+          <button onclick="openAuthModal('login')"
+            class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-white/30 hover:bg-white/10 transition">
+            Log In
+          </button>
+          <button onclick="openAuthModal('register')"
+            class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-sky-500 hover:bg-sky-400 text-white transition shadow-sm">
+            Create Account
+          </button>
+        </div>
+
+        <!-- Auth Area (Logged In) -->
+        <div id="authLoggedIn" class="hidden flex items-center gap-2 sm:gap-3 bg-white/10 px-3 py-1.5 rounded-lg border border-white/15">
+          <div class="flex items-center gap-2">
+            <div id="userAvatar" class="w-7 h-7 rounded-full bg-amber-500 text-[#0f2942] font-bold text-xs flex items-center justify-center uppercase">
+              MS
+            </div>
+            <div class="hidden sm:block leading-tight">
+              <div id="userDisplayName" class="text-xs font-semibold">Michael Scott</div>
+              <div id="userRoleBadge" class="text-[10px] text-amber-300 font-semibold">Admin</div>
+            </div>
+          </div>
+          <button onclick="handleLogout()" title="Log Out"
+            class="text-xs text-slate-200 hover:text-amber-300 transition pl-2 border-l border-white/20 flex items-center gap-1">
+            <i class="fa-solid fa-right-from-bracket"></i>
+            <span class="hidden md:inline">Logout</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- ===================== DASHBOARD VIEW ===================== -->
+    <div id="dashboardView" class="space-y-6" style="display: block;">
+
+    <!-- 1. Interactive Hero Image Slider -->
+    <section class="relative rounded-2xl overflow-hidden shadow-xl bg-[#0f2942] h-56 sm:h-72 lg:h-80 group" aria-label="Dunder Mifflin Logistics Highlights">
+      <!-- Slides Container -->
+      <div id="sliderTrack" class="relative w-full h-full">
+
+        <!-- Slide 1: Scranton Warehouse -->
+        <div class="slide-item slide-fade absolute inset-0 opacity-100 flex items-center"
+             style="background: linear-gradient(120deg, #0b1f33 0%, #163e63 55%, #0f2942 100%);">
+          <!-- Decorative SVG Illustration -->
+          <svg class="absolute right-0 bottom-0 h-full w-1/2 opacity-20 sm:opacity-35 pointer-events-none" viewBox="0 0 500 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="60" y="90" width="380" height="190" rx="8" fill="#1e4976" stroke="#93c5fd" stroke-width="2"/>
+            <path d="M40 95L250 25L460 95" stroke="#f59e0b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="100" y="150" width="70" height="130" rx="4" fill="#0f2942" stroke="#60a5fa" stroke-width="2"/>
+            <rect x="195" y="150" width="70" height="130" rx="4" fill="#0f2942" stroke="#60a5fa" stroke-width="2"/>
+            <rect x="290" y="150" width="70" height="130" rx="4" fill="#0f2942" stroke="#60a5fa" stroke-width="2"/>
+            <rect x="115" y="210" width="40" height="25" fill="#f59e0b" rx="2"/>
+            <rect x="115" y="180" width="40" height="25" fill="#fbbf24" rx="2"/>
+            <rect x="210" y="210" width="40" height="25" fill="#e2e8f0" rx="2"/>
+            <rect x="305" y="210" width="40" height="25" fill="#f59e0b" rx="2"/>
+            <rect x="305" y="180" width="40" height="25" fill="#cbd5e1" rx="2"/>
+          </svg>
+          <div class="relative z-10 px-8 sm:px-14 max-w-2xl space-y-3">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/30">
+              <i class="fa-solid fa-warehouse"></i> Bengaluru Central Hub &bull; India
+            </span>
+            <h2 class="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+              Pan-India Paper Supply Logistics
+            </h2>
+            <p class="text-sm sm:text-base text-slate-200 max-w-lg">
+              Manage bulk ream shipments from our Bengaluru (Gnana Bharathi) hub to Mumbai, New Delhi, Chennai, Hyderabad, and Kolkata with live Google Maps tracking.
+            </p>
+          </div>
+        </div>
+
+        <!-- Slide 2: Express Fleet -->
+        <div class="slide-item slide-fade absolute inset-0 opacity-0 pointer-events-none flex items-center"
+             style="background: linear-gradient(120deg, #0f172a 0%, #1e3a5f 55%, #0c4a6e 100%);">
+          <svg class="absolute right-4 bottom-4 h-4/5 w-1/2 opacity-25 sm:opacity-40 pointer-events-none" viewBox="0 0 500 260" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M20 220H480" stroke="#475569" stroke-width="4" stroke-dasharray="16 10"/>
+            <rect x="80" y="90" width="230" height="110" rx="8" fill="#e2e8f0" stroke="#0f2942" stroke-width="4"/>
+            <path d="M310 120H395C405 120 412 126 416 135L430 170V200H310V120Z" fill="#f59e0b" stroke="#0f2942" stroke-width="4"/>
+            <path d="M325 135H388L405 168H325V135Z" fill="#0f2942"/>
+            <circle cx="145" cy="205" r="24" fill="#0f172a" stroke="#94a3b8" stroke-width="6"/>
+            <circle cx="365" cy="205" r="24" fill="#0f172a" stroke="#94a3b8" stroke-width="6"/>
+            <text x="115" y="152" fill="#0f2942" font-family="Inter, sans-serif" font-weight="800" font-size="24">DM FLEET</text>
+          </svg>
+          <div class="relative z-10 px-8 sm:px-14 max-w-2xl space-y-3">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30">
+              <i class="fa-solid fa-truck-moving"></i> Regional Fleet Network
+            </span>
+            <h2 class="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+              Live Vehicle Tracking IDs
+            </h2>
+            <p class="text-sm sm:text-base text-slate-200 max-w-lg">
+              Generate unique <code class="text-amber-300 font-semibold">DM-TRK</code> codes for every dispatch and monitor truck movement from origin to destination.
+            </p>
+          </div>
+        </div>
+
+        <!-- Slide 3: On-Time Delivery -->
+        <div class="slide-item slide-fade absolute inset-0 opacity-0 pointer-events-none flex items-center"
+             style="background: linear-gradient(120deg, #102a43 0%, #1c3d5a 55%, #334e68 100%);">
+          <svg class="absolute right-0 bottom-0 h-full w-1/2 opacity-20 sm:opacity-35 pointer-events-none" viewBox="0 0 500 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M50 240 C 150 240, 180 120, 290 120 S 410 70, 460 70" stroke="#f59e0b" stroke-width="5" stroke-dasharray="10 8" stroke-linecap="round"/>
+            <circle cx="50" cy="240" r="14" fill="#38bdf8" stroke="#ffffff" stroke-width="4"/>
+            <circle cx="290" cy="120" r="12" fill="#f59e0b" stroke="#ffffff" stroke-width="4"/>
+            <circle cx="460" cy="70" r="16" fill="#10b981" stroke="#ffffff" stroke-width="4"/>
+            <rect x="240" y="160" width="120" height="80" rx="8" fill="#0f2942" stroke="#93c5fd" stroke-width="2"/>
+            <rect x="260" y="182" width="80" height="8" rx="4" fill="#f59e0b"/>
+            <rect x="260" y="200" width="60" height="8" rx="4" fill="#94a3b8"/>
+          </svg>
+          <div class="relative z-10 px-8 sm:px-14 max-w-2xl space-y-3">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+              <i class="fa-solid fa-route"></i> 99.4% On-Time SLA
+            </span>
+            <h2 class="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
+              All-India Route Clarity &amp; Live GPS
+            </h2>
+            <p class="text-sm sm:text-base text-slate-200 max-w-lg">
+              Track shipments across India with Google Maps Streets, Satellite, Hybrid, and Terrain layers plus one-click live GPS location updates.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Prev / Next Buttons -->
+      <button onclick="prevSlide()" aria-label="Previous slide"
+        class="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-900/50 hover:bg-slate-900/80 text-white flex items-center justify-center backdrop-blur-sm transition opacity-80 group-hover:opacity-100">
+        <i class="fa-solid fa-chevron-left"></i>
+      </button>
+      <button onclick="nextSlide()" aria-label="Next slide"
+        class="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-slate-900/50 hover:bg-slate-900/80 text-white flex items-center justify-center backdrop-blur-sm transition opacity-80 group-hover:opacity-100">
+        <i class="fa-solid fa-chevron-right"></i>
+      </button>
+
+      <!-- Pagination Dots -->
+      <div class="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 z-20" id="sliderDots">
+        <button onclick="goToSlide(0)" class="slider-dot w-7 h-2 rounded-full bg-amber-400 transition-all"></button>
+        <button onclick="goToSlide(1)" class="slider-dot w-2 h-2 rounded-full bg-white/50 hover:bg-white/80 transition-all"></button>
+        <button onclick="goToSlide(2)" class="slider-dot w-2 h-2 rounded-full bg-white/50 hover:bg-white/80 transition-all"></button>
+      </div>
+    </section>
+
+    <!-- Quick KPI Stats Row -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex items-center gap-4">
+        <div class="w-11 h-11 rounded-lg bg-[#0f2942]/10 text-[#0f2942] flex items-center justify-center text-lg">
+          <i class="fa-solid fa-boxes-stacked"></i>
+        </div>
+        <div>
+          <p class="text-xs font-medium text-slate-500">Saved Tracking IDs</p>
+          <p id="statTotalShipments" class="text-xl font-bold text-slate-900">0</p>
+        </div>
+      </div>
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex items-center gap-4">
+        <div class="w-11 h-11 rounded-lg bg-amber-500/15 text-amber-600 flex items-center justify-center text-lg">
+          <i class="fa-solid fa-truck-fast"></i>
+        </div>
+        <div>
+          <p class="text-xs font-medium text-slate-500">In Transit</p>
+          <p id="statInTransit" class="text-xl font-bold text-slate-900">0</p>
+        </div>
+      </div>
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex items-center gap-4">
+        <div class="w-11 h-11 rounded-lg bg-emerald-500/15 text-emerald-600 flex items-center justify-center text-lg">
+          <i class="fa-solid fa-circle-check"></i>
+        </div>
+        <div>
+          <p class="text-xs font-medium text-slate-500">Delivered</p>
+          <p id="statDelivered" class="text-xl font-bold text-slate-900">0</p>
+        </div>
+      </div>
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex items-center gap-4">
+        <div class="w-11 h-11 rounded-lg bg-sky-500/15 text-sky-600 flex items-center justify-center text-lg">
+          <i class="fa-solid fa-users"></i>
+        </div>
+        <div>
+          <p class="text-xs font-medium text-slate-500">Registered Accounts</p>
+          <p id="statAccounts" class="text-xl font-bold text-slate-900">0</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Control Panel + Interactive Route Map -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Left Column: Route Planner & Tracking ID Generator -->
+      <div class="lg:col-span-4 space-y-5">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="bg-[#0f2942] px-5 py-3.5 flex items-center justify-between">
+            <h3 class="text-white font-semibold text-sm flex items-center gap-2">
+              <i class="fa-solid fa-id-card-clip text-amber-400"></i>
+              Dispatch &amp; Tracking ID Generator
+            </h3>
+            <span class="text-[11px] bg-white/15 text-slate-200 px-2 py-0.5 rounded-full">v2.6</span>
+          </div>
+
+          <form id="trackingForm" class="p-5 space-y-4">
+            <!-- Preset Route Selector -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Preset India Branch Route</label>
+              <select id="presetRoute" onchange="applyPresetRoute()"
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f2942]">
+                <option value="bengaluru-mumbai">Bengaluru, KA &rarr; Mumbai, MH</option>
+                <option value="delhi-bengaluru">New Delhi, DL &rarr; Bengaluru, KA</option>
+                <option value="chennai-hyderabad">Chennai, TN &rarr; Hyderabad, TS</option>
+                <option value="kolkata-delhi">Kolkata, WB &rarr; New Delhi, DL</option>
+                <option value="bengaluru-pune">Bengaluru, KA &rarr; Pune, MH</option>
+                <option value="gnanabharathi-kia">Gnana Bharathi, BLR &rarr; Kempegowda Airport</option>
+                <option value="custom">Custom Start / End Points</option>
+              </select>
+            </div>
+
+            <!-- Starting Point -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                <span class="inline-block w-2.5 h-2.5 rounded-full bg-sky-500 mr-1"></span> Starting Point
+              </label>
+              <input id="startLocation" type="text" value="Bengaluru Hub (Gnana Bharathi), KA" required
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f2942]"
+                placeholder="e.g., Bengaluru Hub, KA" />
+            </div>
+
+            <!-- Ending Point -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 mr-1"></span> Ending Point
+              </label>
+              <input id="endLocation" type="text" value="Mumbai Branch, MH" required
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f2942]"
+                placeholder="e.g., Mumbai Branch, MH" />
+            </div>
+
+            <!-- Vehicle & Status -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Vehicle Name</label>
+                <input id="vehicleName" type="text" value="DM Van #04 (Darryl)" required
+                  class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f2942]" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Shipment Status</label>
+                <select id="shipmentStatus"
+                  class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f2942]">
+                  <option value="In Transit">In Transit</option>
+                  <option value="Dispatched">Dispatched</option>
+                  <option value="Delivered">Delivered</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-col gap-2 pt-1">
+              <button type="button" onclick="previewCustomRoute()"
+                class="w-full py-2 px-4 rounded-lg border border-[#0f2942] text-[#0f2942] hover:bg-slate-100 text-sm font-semibold transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-map-location-dot"></i> Update Route on Map
+              </button>
+              <button type="submit"
+                class="w-full py-2.5 px-4 rounded-lg bg-[#0f2942] hover:bg-[#1a3e63] text-white text-sm font-semibold shadow-md transition flex items-center justify-center gap-2">
+                <i class="fa-solid fa-plus-circle text-amber-400"></i> Generate Tracking ID &amp; Save
+              </button>
+            </div>
+          </form>
+
+          <!-- Generated ID Banner -->
+          <div id="latestIdBox" class="hidden mx-5 mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2">
+            <div>
+              <p class="text-[11px] font-semibold text-amber-800 uppercase tracking-wider">Latest Tracking ID</p>
+              <p id="latestIdValue" class="text-sm font-extrabold text-[#0f2942] font-mono">DM-IND-0000</p>
+            </div>
+            <button onclick="copyText(document.getElementById('latestIdValue').textContent, 'Tracking ID copied!')"
+              class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#0f2942] text-xs font-bold transition">
+              <i class="fa-regular fa-copy"></i> Copy
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Interactive Leaflet Map -->
+      <div id="mapSection" class="lg:col-span-8 flex flex-col gap-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <i class="fa-solid fa-earth-asia text-[#0f2942]"></i>
+                India Google Maps &amp; Live GPS Tracker
+              </h3>
+              <p id="activeRouteSubtitle" class="text-xs text-slate-500">
+                Showing route: Bengaluru Hub (Gnana Bharathi), KA &rarr; Mumbai Branch, MH
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="showMyLiveLocation()" id="liveGpsBtn"
+                class="text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-full shadow-sm transition flex items-center gap-1.5">
+                <i class="fa-solid fa-location-crosshairs"></i> Access Google Maps / Live Location
+              </button>
+              <button onclick="focusIndiaView()"
+                class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-full border border-slate-300 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-flag text-amber-500"></i> India Overview
+              </button>
+              <button onclick="focusBengaluruHub()"
+                class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-full border border-slate-300 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-building text-[#0f2942]"></i> Bengaluru Hub
+              </button>
+              <button onclick="toggleGoogleEmbed()" id="googleEmbedToggleBtn"
+                class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-full border border-slate-300 transition flex items-center gap-1.5">
+                <i class="fa-brands fa-google text-sky-600"></i> Google Maps Embed View
+              </button>
+              <span id="routeDistanceBadge" class="text-xs font-semibold bg-slate-100 text-slate-700 px-3 py-1 rounded-full border border-slate-200">
+                <i class="fa-solid fa-road mr-1 text-amber-500"></i> ~984 km
+              </span>
+              <button onclick="toggleTruckAnimation()" id="animToggleBtn"
+                class="text-xs font-semibold bg-sky-50 hover:bg-sky-100 text-sky-700 px-3 py-1 rounded-full border border-sky-200 transition">
+                <i class="fa-solid fa-pause mr-1"></i> Pause Truck
+              </button>
+            </div>
+          </div>
+
+          <!-- Live GPS Status Bar -->
+          <div id="liveGpsBanner" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-800">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+              <span class="font-semibold">Live GPS Active:</span>
+              <span id="liveGpsCoords" class="font-mono font-semibold">--</span>
+              <span id="liveGpsAccuracy" class="text-emerald-700"></span>
+              <span id="liveGpsTimestamp" class="text-emerald-600"></span>
+            </div>
+            <div class="flex items-center gap-3">
+              <a id="openInGoogleMapsLink" href="https://www.google.com/maps?q=India" target="_blank" rel="noopener noreferrer"
+                class="inline-flex items-center gap-1 font-semibold text-sky-700 hover:text-sky-900 underline">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i> Open in Google Maps
+              </a>
+              <button onclick="stopLiveGps()" class="text-emerald-700 hover:text-emerald-950 font-semibold underline">Stop GPS</button>
+            </div>
+          </div>
+
+          <!-- Leaflet Map Container (Google Maps tile layers) -->
+          <div id="deliveryMap" class="border border-slate-200 shadow-inner"></div>
+
+          <!-- Official Google Maps Iframe Embed -->
+          <iframe id="googleMapsIframe" class="hidden w-full h-[430px] rounded-xl border border-slate-200 shadow-inner"
+            loading="lazy" referrerpolicy="no-referrer-when-downgrade"
+            src="https://maps.google.com/maps?q=India&z=5&output=embed"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <!-- Previous Tracking IDs & Shipment History (Below Map) -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-[#0f2942]"></i>
+            Tracking Records Table
+          </h3>
+          <p class="text-xs text-slate-500">Tap any Tracking ID or row to highlight it and show its route, start point, and end point on the map.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="historySearch" type="text" oninput="renderHistoryTable()" placeholder="Search ID, start, or end..."
+            class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#0f2942] w-48 sm:w-60" />
+          <button onclick="clearAllHistory()"
+            class="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition">
+            Clear All
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead class="bg-slate-100 text-slate-600 text-xs uppercase tracking-wider">
+            <tr>
+              <th class="px-5 py-3">Tracking ID</th>
+              <th class="px-5 py-3">Start Point</th>
+              <th class="px-5 py-3">End Point</th>
+              <th class="px-5 py-3">Status</th>
+              <th class="px-5 py-3">Created</th>
+              <th class="px-5 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody" class="divide-y divide-slate-100">
+            <!-- Populated by JS -->
+          </tbody>
+        </table>
+      </div>
+      <div id="emptyHistoryState" class="hidden py-10 text-center text-slate-500 text-sm">
+        <i class="fa-solid fa-box-open text-3xl text-slate-300 mb-2 block"></i>
+        No tracking IDs saved yet. Generate your first tracking ID above!
+      </div>
+    </section>
+
+    </div> <!-- End #dashboardView -->
+
+    <!-- ===================== ADMIN BLOCK ===================== -->
+    <section id="adminSection" style="display: none;" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden scroll-mt-20">
+      <!-- Admin Header -->
+      <div class="bg-gradient-to-r from-[#0f2942] via-[#173c61] to-[#0f2942] px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b-4 border-amber-500">
+        <div class="flex items-center gap-3 text-white">
+          <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 text-lg">
+            <i class="fa-solid fa-shield-halved"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-base sm:text-lg leading-tight flex items-center gap-2">
+              Admin Command Block
+              <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Live Control</span>
+            </h3>
+            <p class="text-xs text-slate-300">Manage all India shipments, assign drivers, update statuses, manage user roles &amp; export data.</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="exportTrackingCSV()"
+            class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+            <i class="fa-solid fa-file-csv"></i> Export CSV
+          </button>
+          <button type="button" onclick="resetDemoData()"
+            class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+            <i class="fa-solid fa-rotate-left"></i> Reset Demo Data
+          </button>
+          <button type="button" onclick="confirmClearAllRecords()"
+            class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+            <i class="fa-solid fa-trash-can"></i> Clear All Records
+          </button>
+        </div>
+      </div>
+
+      <div class="p-5 space-y-6">
+        <!-- Admin KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total Trackings</p>
+              <p id="adminKpiTotal" class="text-2xl font-extrabold text-[#0f2942] mt-0.5">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-[#0f2942]/10 text-[#0f2942] flex items-center justify-center"><i class="fa-solid fa-boxes-stacked"></i></div>
+          </div>
+          <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-amber-800">Active / In Transit</p>
+              <p id="adminKpiActive" class="text-2xl font-extrabold text-amber-700 mt-0.5">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-amber-500/20 text-amber-700 flex items-center justify-center"><i class="fa-solid fa-truck-fast"></i></div>
+          </div>
+          <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-emerald-800">Delivered</p>
+              <p id="adminKpiDelivered" class="text-2xl font-extrabold text-emerald-700 mt-0.5">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-emerald-500/20 text-emerald-700 flex items-center justify-center"><i class="fa-solid fa-circle-check"></i></div>
+          </div>
+          <div class="rounded-xl border border-sky-200 bg-sky-50/70 p-4 flex items-center justify-between">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-800">Registered Users</p>
+              <p id="adminKpiUsers" class="text-2xl font-extrabold text-sky-700 mt-0.5">0</p>
+            </div>
+            <div class="w-10 h-10 rounded-lg bg-sky-500/20 text-sky-700 flex items-center justify-center"><i class="fa-solid fa-users"></i></div>
+          </div>
+        </div>
+
+        <!-- Quick Dispatch / Create Tracking Form -->
+        <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <i class="fa-solid fa-bolt text-amber-500"></i> Quick Dispatch / Create Tracking (DM-IND)
+            </h4>
+            <span class="text-[11px] text-slate-500">Syncs immediately with Map &amp; Tracking Records Table</span>
+          </div>
+          <form id="adminQuickDispatchForm" onsubmit="return handleAdminQuickDispatch(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <input id="adminStartInput" type="text" required placeholder="Start Point (e.g. Bengaluru Hub)"
+              class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#0f2942]" />
+            <input id="adminEndInput" type="text" required placeholder="End Point (e.g. Pune Branch)"
+              class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#0f2942]" />
+            <input id="adminVehicleInput" type="text" required placeholder="Vehicle / Driver (e.g. DM Van #12)"
+              class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#0f2942]" />
+            <select id="adminStatusInput"
+              class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#0f2942]">
+              <option value="In Transit">In Transit</option>
+              <option value="Dispatched">Dispatched</option>
+              <option value="Out for Delivery">Out for Delivery</option>
+              <option value="Delivered">Delivered</option>
+              <option value="Delayed">Delayed</option>
+            </select>
+            <button type="submit"
+              class="rounded-lg bg-[#0f2942] hover:bg-[#1a3e63] text-white text-xs font-semibold px-4 py-2 transition flex items-center justify-center gap-1.5 shadow-sm">
+              <i class="fa-solid fa-plus-circle text-amber-400"></i> Dispatch Now
+            </button>
+          </form>
+        </div>
+
+        <!-- Inline Confirm Clear Banner (No alert/confirm dialogs) -->
+        <div id="adminClearConfirmBox" class="hidden rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 text-rose-800 font-semibold">
+            <i class="fa-solid fa-triangle-exclamation text-rose-600"></i>
+            Are you sure you want to delete ALL tracking records? This cannot be undone.
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="executeClearAllRecords()" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold">Yes, Clear All</button>
+            <button type="button" onclick="cancelClearAllRecords()" class="px-3 py-1 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100">Cancel</button>
+          </div>
+        </div>
+
+        <!-- Shipment & Tracking Management Table -->
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-4 py-3 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <i class="fa-solid fa-table-list text-[#0f2942]"></i> Shipment &amp; Tracking Management Table
+            </h4>
+            <span class="text-[11px] text-slate-500">Edit status or Vehicle/Driver inline &mdash; auto-saved immediately</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-600 uppercase tracking-wider border-b border-slate-200">
+                <tr>
+                  <th class="px-4 py-2.5">Tracking ID</th>
+                  <th class="px-4 py-2.5">Route (Start &rarr; End)</th>
+                  <th class="px-4 py-2.5">Status (Inline Edit)</th>
+                  <th class="px-4 py-2.5">Vehicle / Driver (Editable)</th>
+                  <th class="px-4 py-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminTrackingTableBody" class="divide-y divide-slate-100">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+          <div id="adminEmptyTrackingState" class="hidden py-8 text-center text-slate-500 text-xs">
+            No shipment records found. Use Quick Dispatch above or click "Reset Demo Data".
+          </div>
+        </div>
+
+        <!-- Registered Users Management Panel -->
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
+          <div class="px-4 py-3 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <i class="fa-solid fa-user-gear text-[#0f2942]"></i> Registered Users Panel
+            </h4>
+            <span class="text-[11px] text-slate-500">Default admin <code class="font-mono">michael@dundermifflin.com</code> is protected</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-600 uppercase tracking-wider border-b border-slate-200">
+                <tr>
+                  <th class="px-4 py-2.5">Name</th>
+                  <th class="px-4 py-2.5">Email</th>
+                  <th class="px-4 py-2.5">Role</th>
+                  <th class="px-4 py-2.5 text-right">Admin Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminUsersTableBody" class="divide-y divide-slate-100">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-[#0f2942] text-slate-300 py-5 mt-8 border-t border-slate-700">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
+      <p>&copy; 2026 Dunder Mifflin Paper Company, Inc. &mdash; India Logistics Division.</p>
+      <p class="text-slate-400">Built with HTML, CSS, Tailwind, Leaflet.js &amp; Node.js/Express Source Viewer.</p>
+    </div>
+  </footer>
+  </div> <!-- End #appDashboard -->
+
+  <!-- ===================== AUTH MODAL (Login / Create Account) ===================== -->
+  <div id="authModal" class="hidden fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
+      <div class="bg-[#0f2942] px-6 py-4 flex items-center justify-between">
+        <div class="flex items-center gap-2 text-white">
+          <i class="fa-solid fa-user-shield text-amber-400"></i>
+          <h3 id="authModalTitle" class="font-bold text-base">Dunder Mifflin Account</h3>
+        </div>
+        <button onclick="closeAuthModal()" class="text-slate-300 hover:text-white text-lg">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Tabs -->
+      <div class="grid grid-cols-2 border-b border-slate-200 text-sm font-semibold">
+        <button id="tabLogin" onclick="setAuthTab('login')"
+          class="py-3 text-[#0f2942] border-b-2 border-[#0f2942] bg-slate-50">
+          Log In
+        </button>
+        <button id="tabRegister" onclick="setAuthTab('register')"
+          class="py-3 text-slate-500 border-b-2 border-transparent hover:text-slate-800">
+          Create Account
+        </button>
+      </div>
+
+      <div class="p-6">
+        <!-- Login Form -->
+        <form id="loginForm" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+            <input id="loginEmail" type="email" required placeholder="jim@dundermifflin.com"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f2942]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+            <input id="loginPassword" type="password" required placeholder="Enter password"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f2942]" />
+          </div>
+          <p id="loginError" class="hidden text-xs text-rose-600 font-medium bg-rose-50 p-2.5 rounded-lg border border-rose-200"></p>
+          <button type="submit"
+            class="w-full py-2.5 rounded-lg bg-[#0f2942] hover:bg-[#1a3e63] text-white font-semibold text-sm transition shadow-sm">
+            Log In to Dashboard
+          </button>
+          <p class="text-center text-xs text-slate-500">
+            Demo account: <span class="font-mono text-slate-700">michael@dundermifflin.com</span> / <span class="font-mono text-slate-700">scranton123</span>
+          </p>
+        </form>
+
+        <!-- Register Form -->
+        <form id="registerForm" class="hidden space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+            <input id="regName" type="text" required placeholder="Pam Beesly"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f2942]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+            <input id="regEmail" type="email" required placeholder="pam@dundermifflin.com"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f2942]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+            <input id="regPassword" type="password" required minlength="4" placeholder="At least 4 characters"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0f2942]" />
+          </div>
+          <p id="regError" class="hidden text-xs text-rose-600 font-medium bg-rose-50 p-2.5 rounded-lg border border-rose-200"></p>
+          <button type="submit"
+            class="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm transition shadow-sm">
+            Create Account
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== PROJECT SOURCE FILES MODAL ===================== -->
+  <div id="sourceModal" class="hidden fixed inset-0 z-[100] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-slate-900 text-slate-100 rounded-2xl shadow-2xl max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-700">
+      <!-- Modal Header -->
+      <div class="px-5 py-3.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <i class="fa-solid fa-folder-open text-amber-400"></i>
+          <div>
+            <h3 class="font-bold text-sm sm:text-base text-white">Project Source Files (HTML, CSS, JS, Node.js)</h3>
+            <p class="text-[11px] text-slate-400">Copy these files to run Dunder Mifflin Tracker locally with Express.</p>
+          </div>
+        </div>
+        <button onclick="closeSourceModal()" class="text-slate-400 hover:text-white text-lg px-2">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- File Tabs -->
+      <div class="flex items-center justify-between gap-2 px-4 py-2 bg-slate-900 border-b border-slate-800 overflow-x-auto">
+        <div class="flex items-center gap-1.5" id="sourceFileTabs">
+          <button onclick="showSourceFile('index.html')" data-file="index.html" class="src-tab px-3 py-1.5 rounded-lg text-xs font-mono font-semibold bg-amber-500 text-slate-950">index.html</button>
+          <button onclick="showSourceFile('style.css')" data-file="style.css" class="src-tab px-3 py-1.5 rounded-lg text-xs font-mono font-medium text-slate-300 hover:bg-slate-800">style.css</button>
+          <button onclick="showSourceFile('app.js')" data-file="app.js" class="src-tab px-3 py-1.5 rounded-lg text-xs font-mono font-medium text-slate-300 hover:bg-slate-800">app.js</button>
+          <button onclick="showSourceFile('server.js')" data-file="server.js" class="src-tab px-3 py-1.5 rounded-lg text-xs font-mono font-medium text-slate-300 hover:bg-slate-800">server.js</button>
+          <button onclick="showSourceFile('package.json')" data-file="package.json" class="src-tab px-3 py-1.5 rounded-lg text-xs font-mono font-medium text-slate-300 hover:bg-slate-800">package.json</button>
+        </div>
+        <button onclick="copyActiveSourceFile()"
+          class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+          <i class="fa-regular fa-copy"></i> Copy File
+        </button>
+      </div>
+
+      <!-- Code Area -->
+      <div class="flex-1 overflow-auto code-scroll p-4 bg-[#0b1120]">
+        <pre id="sourceCodeDisplay" class="text-xs font-mono leading-relaxed text-slate-200 whitespace-pre"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet.js Script -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    /* =====================================================================
+       0. STORAGE KEYS, SAFE LOCALSTORAGE FALLBACK & ROUTE DATA
+       ===================================================================== */
+    const STORAGE_USERS_KEY = 'dm_india_users_v1';
+    const STORAGE_CURRENT_USER_KEY = 'dm_india_current_user_v1';
+    const STORAGE_TRACKING_KEY = 'dm_india_tracking_v1';
+
+    const _memoryStore = {};
+
+    function safeGet(key) {
+      try {
+        return window.localStorage.getItem(key);
+      } catch (e) {
+        return Object.prototype.hasOwnProperty.call(_memoryStore, key) ? _memoryStore[key] : null;
+      }
+    }
+
+    function safeSet(key, value) {
+      _memoryStore[key] = String(value);
+      try {
+        window.localStorage.setItem(key, String(value));
+      } catch (e) {}
+    }
+
+    function safeRemove(key) {
+      delete _memoryStore[key];
+      try {
+        window.localStorage.removeItem(key);
+      } catch (e) {}
+    }
+
+    const safeGetItem = safeGet;
+    const safeSetItem = safeSet;
+    const safeRemoveItem = safeRemove;
+
+    const PRESET_ROUTES = {
+      'bengaluru-mumbai': {
+        startName: 'Bengaluru Hub (Gnana Bharathi), KA',
+        startCoords: [12.9538, 77.5015],
+        endName: 'Mumbai Branch, MH',
+        endCoords: [19.0760, 72.8777],
+        distance: '984 km'
+      },
+      'delhi-bengaluru': {
+        startName: 'New Delhi Hub, DL',
+        startCoords: [28.6139, 77.2090],
+        endName: 'Bengaluru Hub (Gnana Bharathi), KA',
+        endCoords: [12.9538, 77.5015],
+        distance: '2,175 km'
+      },
+      'chennai-hyderabad': {
+        startName: 'Chennai Port Hub, TN',
+        startCoords: [13.0827, 80.2707],
+        endName: 'Hyderabad Branch, TS',
+        endCoords: [17.3850, 78.4867],
+        distance: '627 km'
+      },
+      'kolkata-delhi': {
+        startName: 'Kolkata Hub, WB',
+        startCoords: [22.5726, 88.3639],
+        endName: 'New Delhi Hub, DL',
+        endCoords: [28.6139, 77.2090],
+        distance: '1,533 km'
+      },
+      'bengaluru-pune': {
+        startName: 'Bengaluru Hub (Gnana Bharathi), KA',
+        startCoords: [12.9538, 77.5015],
+        endName: 'Pune Branch, MH',
+        endCoords: [18.5204, 73.8567],
+        distance: '842 km'
+      },
+      'gnanabharathi-kia': {
+        startName: 'Gnana Bharathi, Bengaluru',
+        startCoords: [12.9538, 77.5015],
+        endName: 'Kempegowda International Airport, BLR',
+        endCoords: [13.1986, 77.7066],
+        distance: '42 km'
+      }
+    };
+
+    const CITY_COORDS_LOOKUP = {
+      'bengaluru': [12.9538, 77.5015],
+      'bangalore': [12.9538, 77.5015],
+      'gnana bharathi': [12.9538, 77.5015],
+      'kempegowda': [13.1986, 77.7066],
+      'mumbai': [19.0760, 72.8777],
+      'delhi': [28.6139, 77.2090],
+      'new delhi': [28.6139, 77.2090],
+      'chennai': [13.0827, 80.2707],
+      'hyderabad': [17.3850, 78.4867],
+      'kolkata': [22.5726, 88.3639],
+      'pune': [18.5204, 73.8567],
+      'ahmedabad': [23.0225, 72.5714],
+      'jaipur': [26.9124, 75.7873],
+      'kochi': [9.9312, 76.2673],
+      'mysuru': [12.2958, 76.6394],
+      'mysore': [12.2958, 76.6394],
+      'goa': [15.2993, 74.1240],
+      'lucknow': [26.8467, 80.9462]
+    };
+
+    function resolveCoordsFromText(text, fallbackCoords) {
+      const lower = String(text || '').toLowerCase();
+      for (const key of Object.keys(CITY_COORDS_LOOKUP)) {
+        if (lower.includes(key)) return CITY_COORDS_LOOKUP[key];
+      }
+      return fallbackCoords || [22.5937, 78.9629];
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const colors = {
+        success: 'bg-emerald-600 text-white border-emerald-700',
+        error: 'bg-rose-600 text-white border-rose-700',
+        info: 'bg-[#0f2942] text-white border-slate-700'
+      };
+      const icons = {
+        success: 'fa-circle-check',
+        error: 'fa-circle-exclamation',
+        info: 'fa-circle-info'
+      };
+      const el = document.createElement('div');
+      el.className = `toast-enter pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-semibold ${colors[type] || colors.info}`;
+      el.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 3200);
+    }
+
+    function copyText(text, successMsg = 'Copied to clipboard!') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(successMsg, 'success');
+      } catch (e) {
+        showToast('Could not copy automatically.', 'error');
+      }
+    }
+
+    /* =====================================================================
+       3. HERO IMAGE SLIDER
+       ===================================================================== */
+    let currentSlide = 0;
+    const totalSlides = 3;
+    let sliderTimer = null;
+
+    function updateSlider() {
+      const slides = document.querySelectorAll('.slide-item');
+      const dots = document.querySelectorAll('.slider-dot');
+      slides.forEach((slide, idx) => {
+        if (idx === currentSlide) {
+          slide.classList.remove('opacity-0', 'pointer-events-none');
+          slide.classList.add('opacity-100');
+        } else {
+          slide.classList.remove('opacity-100');
+          slide.classList.add('opacity-0', 'pointer-events-none');
+        }
+      });
+      dots.forEach((dot, idx) => {
+        if (idx === currentSlide) {
+          dot.className = 'slider-dot w-7 h-2 rounded-full bg-amber-400 transition-all';
+        } else {
+          dot.className = 'slider-dot w-2 h-2 rounded-full bg-white/50 hover:bg-white/80 transition-all';
+        }
+      });
+    }
+
+    function nextSlide() {
+      currentSlide = (currentSlide + 1) % totalSlides;
+      updateSlider();
+      resetSliderTimer();
+    }
+
+    function prevSlide() {
+      currentSlide = (currentSlide - 1 + totalSlides) % totalSlides;
+      updateSlider();
+      resetSliderTimer();
+    }
+
+    function goToSlide(index) {
+      currentSlide = index;
+      updateSlider();
+      resetSliderTimer();
+    }
+
+    function resetSliderTimer() {
+      if (sliderTimer) clearInterval(sliderTimer);
+      sliderTimer = setInterval(nextSlide, 5500);
+    }
+
+    /* =====================================================================
+       4. USER ACCOUNT CREATION & LOGIN (safe localStorage + fallback)
+       ===================================================================== */
+    const DEFAULT_ADMIN_EMAIL = 'michael@dundermifflin.com';
+
+    function getUsers() {
+      try {
+        const raw = safeGetItem(STORAGE_USERS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed.map(u => ({
+              ...u,
+              role: u.email && u.email.toLowerCase() === DEFAULT_ADMIN_EMAIL ? 'Admin' : (u.role || 'User')
+            }));
+          }
+        }
+      } catch (e) {}
+      const defaultUsers = [
+        { name: 'Michael Scott', email: DEFAULT_ADMIN_EMAIL, password: 'paper123', role: 'Admin' }
+      ];
+      safeSetItem(STORAGE_USERS_KEY, JSON.stringify(defaultUsers));
+      return defaultUsers;
+    }
+
+    function saveUsers(users) {
+      safeSetItem(STORAGE_USERS_KEY, JSON.stringify(users));
+      updateStats();
+      renderAdminUsersTable();
+    }
+
+    function getCurrentUser() {
+      try {
+        const raw = safeGetItem(STORAGE_CURRENT_USER_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function setCurrentUser(user) {
+      if (user) {
+        safeSetItem(STORAGE_CURRENT_USER_KEY, JSON.stringify(user));
+      } else {
+        safeRemoveItem(STORAGE_CURRENT_USER_KEY);
+      }
+      renderAuthUI();
+    }
+
+    let appInitialized = false;
+    let selectedTrackingId = null;
+
+    function renderAuthUI() {
+      const user = getCurrentUser();
+      const loginPage = document.getElementById('loginPage');
+      const appDashboard = document.getElementById('appDashboard');
+      const loggedOutEl = document.getElementById('authLoggedOut');
+      const loggedInEl = document.getElementById('authLoggedIn');
+      if (user) {
+        const role = user.email && user.email.toLowerCase() === DEFAULT_ADMIN_EMAIL ? 'Admin' : (user.role || 'User');
+        if (loginPage) {
+          loginPage.classList.add('hidden');
+          loginPage.style.display = 'none';
+        }
+        if (appDashboard) {
+          appDashboard.classList.remove('hidden');
+          appDashboard.style.display = 'block';
+        }
+        if (loggedOutEl) loggedOutEl.classList.add('hidden');
+        if (loggedInEl) loggedInEl.classList.remove('hidden');
+        const displayName = document.getElementById('userDisplayName');
+        const roleBadge = document.getElementById('userRoleBadge');
+        const avatar = document.getElementById('userAvatar');
+        if (displayName) displayName.textContent = user.name || 'Dunder Mifflin User';
+        if (roleBadge) roleBadge.textContent = role.toUpperCase();
+        if (avatar) {
+          const initials = (user.name || 'DM').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+          avatar.textContent = initials || 'DM';
+        }
+        initApp();
+      } else {
+        if (loginPage) {
+          loginPage.classList.remove('hidden');
+          loginPage.style.display = 'flex';
+        }
+        if (appDashboard) {
+          appDashboard.classList.add('hidden');
+          appDashboard.style.display = 'none';
+        }
+        if (loggedOutEl) loggedOutEl.classList.remove('hidden');
+        if (loggedInEl) loggedInEl.classList.add('hidden');
+      }
+    }
+
+    function initApp() {
+      try {
+        if (!appInitialized) {
+          if (typeof L !== 'undefined') {
+            initMap();
+          }
+          renderHistoryTable();
+          renderAdminBlock();
+          updateStats();
+          resetSliderTimer();
+          appInitialized = true;
+        } else if (map) {
+          setTimeout(() => { try { map.invalidateSize(); } catch (e) {} }, 200);
+        }
+      } catch (err) {
+        console.warn('Non-fatal app initialization warning:', err);
+      }
+    }
+
+    function showPortal(user) {
+      if (!user) return;
+      const role = user.email && user.email.toLowerCase() === DEFAULT_ADMIN_EMAIL ? 'Admin' : (user.role || 'User');
+      safeSet(STORAGE_CURRENT_USER_KEY, JSON.stringify({ name: user.name, email: user.email, role }));
+      const loginPage = document.getElementById('loginPage');
+      const appDashboard = document.getElementById('appDashboard');
+      const loggedOutEl = document.getElementById('authLoggedOut');
+      const loggedInEl = document.getElementById('authLoggedIn');
+      if (loginPage) {
+        loginPage.classList.add('hidden');
+        loginPage.style.display = 'none';
+      }
+      if (appDashboard) {
+        appDashboard.classList.remove('hidden');
+        appDashboard.style.display = 'block';
+      }
+      if (loggedOutEl) loggedOutEl.classList.add('hidden');
+      if (loggedInEl) loggedInEl.classList.remove('hidden');
+      const displayName = document.getElementById('userDisplayName');
+      const roleBadge = document.getElementById('userRoleBadge');
+      const avatar = document.getElementById('userAvatar');
+      if (displayName) displayName.textContent = user.name || 'Dunder Mifflin User';
+      if (roleBadge) roleBadge.textContent = role;
+      if (avatar) {
+        const initials = (user.name || 'DM').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+        avatar.textContent = initials || 'DM';
+      }
+      setTimeout(() => {
+        try {
+          initApp();
+          if (typeof initMap === 'function') initMap();
+          if (map) map.invalidateSize();
+        } catch (err) {
+          console.warn('Portal init warning:', err);
+        }
+      }, 150);
+    }
+
+    function handleDemoSignIn() {
+      setPageAuthTab('login');
+      const emailEl = document.getElementById('pageLoginEmail');
+      const passEl = document.getElementById('pageLoginPassword');
+      if (emailEl) emailEl.value = DEFAULT_ADMIN_EMAIL;
+      if (passEl) passEl.value = 'paper123';
+      const demoUser = { name: 'Michael Scott', email: DEFAULT_ADMIN_EMAIL, role: 'Admin' };
+      const okEl = document.getElementById('pageLoginSuccess');
+      if (okEl) {
+        okEl.textContent = 'Signed in as Michael Scott (Admin). Entering portal...';
+        okEl.classList.remove('hidden');
+      }
+      showPortal(demoUser);
+      showToast('Welcome back, Michael Scott (Admin)!', 'success');
+    }
+
+    function handleSignIn(e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      const email = (document.getElementById('pageLoginEmail').value || '').trim().toLowerCase();
+      const password = (document.getElementById('pageLoginPassword').value || '').trim();
+      const errEl = document.getElementById('pageLoginError');
+      const okEl = document.getElementById('pageLoginSuccess');
+      if (errEl) errEl.classList.add('hidden');
+      if (okEl) okEl.classList.add('hidden');
+      const users = getUsers();
+      const found = users.find(u => u.email.trim().toLowerCase() === email && u.password === password);
+      if (!found) {
+        if (errEl) {
+          errEl.textContent = 'Invalid email or password. Use michael@dundermifflin.com / paper123 or create a new account.';
+          errEl.classList.remove('hidden');
+        }
+        return false;
+      }
+      if (okEl) {
+        okEl.textContent = `Signed in as ${found.name}. Entering portal...`;
+        okEl.classList.remove('hidden');
+      }
+      showPortal({ name: found.name, email: found.email, role: found.role || 'User' });
+      showToast(`Welcome back, ${found.name}!`, 'success');
+      return false;
+    }
+
+    function handleSignUp(e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      const name = (document.getElementById('pageRegName').value || '').trim();
+      const email = (document.getElementById('pageRegEmail').value || '').trim().toLowerCase();
+      const password = (document.getElementById('pageRegPassword').value || '').trim();
+      const errEl = document.getElementById('pageRegError');
+      const okEl = document.getElementById('pageRegSuccess');
+      if (errEl) errEl.classList.add('hidden');
+      if (okEl) okEl.classList.add('hidden');
+      if (!name || !email || password.length < 4) {
+        if (errEl) {
+          errEl.textContent = 'Please fill in all fields (password must be at least 4 characters).';
+          errEl.classList.remove('hidden');
+        }
+        return false;
+      }
+      const users = getUsers();
+      if (users.some(u => u.email.trim().toLowerCase() === email)) {
+        if (errEl) {
+          errEl.textContent = 'An account with this email already exists. Please sign in.';
+          errEl.classList.remove('hidden');
+        }
+        return false;
+      }
+      const newUser = { name, email, password, role: 'User' };
+      users.push(newUser);
+      saveUsers(users);
+      if (okEl) {
+        okEl.textContent = `Account created for ${name}! Entering portal...`;
+        okEl.classList.remove('hidden');
+      }
+      showPortal({ name: newUser.name, email: newUser.email, role: newUser.role });
+      showToast(`Account created! Welcome to Dunder Mifflin, ${name}.`, 'success');
+      const regForm = document.getElementById('pageRegisterForm');
+      if (regForm) regForm.reset();
+      return false;
+    }
+
+    function handlePageRegisterSubmit(e) {
+      return handleSignUp(e);
+    }
+
+    function setPageAuthTab(tab) {
+      const tabLogin = document.getElementById('pageTabLogin');
+      const tabRegister = document.getElementById('pageTabRegister');
+      const loginForm = document.getElementById('pageLoginForm');
+      const regForm = document.getElementById('pageRegisterForm');
+      const heading = document.getElementById('pageAuthHeading');
+      const subheading = document.getElementById('pageAuthSubheading');
+      document.getElementById('pageLoginError').classList.add('hidden');
+      document.getElementById('pageLoginSuccess').classList.add('hidden');
+      document.getElementById('pageRegError').classList.add('hidden');
+      document.getElementById('pageRegSuccess').classList.add('hidden');
+      if (tab === 'login') {
+        tabLogin.className = 'py-2 rounded-lg bg-white text-[#1e3a5f] shadow-sm transition';
+        tabRegister.className = 'py-2 rounded-lg text-slate-500 hover:text-slate-800 transition';
+        loginForm.classList.remove('hidden');
+        regForm.classList.add('hidden');
+        heading.textContent = 'Welcome back';
+        subheading.textContent = 'Sign in to continue to your Dunder Mifflin dashboard.';
+      } else {
+        tabRegister.className = 'py-2 rounded-lg bg-white text-[#1e3a5f] shadow-sm transition';
+        tabLogin.className = 'py-2 rounded-lg text-slate-500 hover:text-slate-800 transition';
+        regForm.classList.remove('hidden');
+        loginForm.classList.add('hidden');
+        heading.textContent = 'Create your account';
+        subheading.textContent = 'Register to dispatch shipments and track live vehicles.';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderAuthUI();
+    });
+
+    function openAuthModal(tab = 'login') {
+      document.getElementById('authModal').classList.remove('hidden');
+      setAuthTab(tab);
+    }
+
+    function closeAuthModal() {
+      document.getElementById('authModal').classList.add('hidden');
+      document.getElementById('loginError').classList.add('hidden');
+      document.getElementById('regError').classList.add('hidden');
+    }
+
+    function setAuthTab(tab) {
+      const tabLogin = document.getElementById('tabLogin');
+      const tabRegister = document.getElementById('tabRegister');
+      const loginForm = document.getElementById('loginForm');
+      const regForm = document.getElementById('registerForm');
+      if (tab === 'login') {
+        tabLogin.className = 'py-3 text-[#0f2942] border-b-2 border-[#0f2942] bg-slate-50';
+        tabRegister.className = 'py-3 text-slate-500 border-b-2 border-transparent hover:text-slate-800';
+        loginForm.classList.remove('hidden');
+        regForm.classList.add('hidden');
+      } else {
+        tabRegister.className = 'py-3 text-[#0f2942] border-b-2 border-[#0f2942] bg-slate-50';
+        tabLogin.className = 'py-3 text-slate-500 border-b-2 border-transparent hover:text-slate-800';
+        regForm.classList.remove('hidden');
+        loginForm.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+      const password = document.getElementById('loginPassword').value;
+      const errEl = document.getElementById('loginError');
+      const users = getUsers();
+      const found = users.find(u => u.email.toLowerCase() === email && u.password === password);
+      if (!found) {
+        errEl.textContent = 'Invalid email or password. Please try again or create a new account.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      setCurrentUser({ name: found.name, email: found.email });
+      closeAuthModal();
+      showToast(`Welcome back, ${found.name}!`, 'success');
+    });
+
+    document.getElementById('registerForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const name = document.getElementById('regName').value.trim();
+      const email = document.getElementById('regEmail').value.trim().toLowerCase();
+      const password = document.getElementById('regPassword').value;
+      const errEl = document.getElementById('regError');
+      const users = getUsers();
+      if (users.some(u => u.email.toLowerCase() === email)) {
+        errEl.textContent = 'An account with this email already exists. Please log in.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      const newUser = { name, email, password };
+      users.push(newUser);
+      saveUsers(users);
+      setCurrentUser({ name: newUser.name, email: newUser.email });
+      closeAuthModal();
+      showToast(`Account created! Welcome to Dunder Mifflin, ${name}.`, 'success');
+      document.getElementById('registerForm').reset();
+    });
+
+    function handleLogout() {
+      setCurrentUser(null);
+      showToast('You have been logged out.', 'info');
+    }
+
+    /* =====================================================================
+       5. LEAFLET INTERACTIVE MAP & ANIMATED TRUCK
+       ===================================================================== */
+    let map = null;
+    let startMarker = null;
+    let endMarker = null;
+    let routePolyline = null;
+    let truckMarker = null;
+    let animFrame = null;
+    let animProgress = 0;
+    let isAnimating = true;
+    let currentRoute = { ...PRESET_ROUTES['bengaluru-mumbai'] };
+    let liveGpsWatchId = null;
+    let liveGpsMarker = null;
+    let liveGpsCircle = null;
+    let showingGoogleEmbed = false;
+    let lastLiveCoords = null;
+    function haversineKm(c1, c2) {
+      const R = 6371;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(c2[0] - c1[0]);
+      const dLng = toRad(c2[1] - c1[1]);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(c1[0])) * Math.cos(toRad(c2[0])) * Math.sin(dLng / 2) ** 2;
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 1.18);
+    }
+
+    function initMap() {
+      if (map) return;
+      // Default center on India
+      map = L.map('deliveryMap').setView([22.5937, 78.9629], 5);
+
+      // Google Maps Tile Layers (Streets, Satellite, Hybrid, Terrain)
+      const googleStreets = L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+        subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+        attribution: '&copy; Google Maps',
+        maxZoom: 20
+      });
+      const googleSatellite = L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+        subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+        attribution: '&copy; Google Maps Satellite',
+        maxZoom: 20
+      });
+      const googleHybrid = L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+        subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+        attribution: '&copy; Google Maps Hybrid',
+        maxZoom: 20
+      });
+      const googleTerrain = L.tileLayer('https://{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}', {
+        subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+        attribution: '&copy; Google Maps Terrain',
+        maxZoom: 20
+      });
+
+      googleStreets.addTo(map);
+      L.control.layers({
+        'Google Streets': googleStreets,
+        'Google Satellite': googleSatellite,
+        'Google Hybrid': googleHybrid,
+        'Google Terrain': googleTerrain
+      }).addTo(map);
+
+      drawRouteOnMap(currentRoute, false);
+      startTruckAnimation();
+    }
+
+    function focusIndiaView() {
+      if (showingGoogleEmbed) {
+        document.getElementById('googleMapsIframe').src = 'https://maps.google.com/maps?q=India&z=5&output=embed';
+      } else if (map) {
+        map.setView([22.5937, 78.9629], 5);
+      }
+      showToast('Centered map on India overview.', 'info');
+    }
+
+    function focusBengaluruHub() {
+      const coords = [12.9538, 77.5015];
+      if (showingGoogleEmbed) {
+        document.getElementById('googleMapsIframe').src = 'https://maps.google.com/maps?q=12.9538,77.5015&z=14&output=embed';
+      } else if (map) {
+        map.setView(coords, 14);
+      }
+      showToast('Focused on Bengaluru Hub (Gnana Bharathi).', 'info');
+    }
+
+    function showMyLiveLocation() {
+      if (!navigator.geolocation) {
+        showToast('Geolocation is not supported by your browser.', 'error');
+        return;
+      }
+      showToast('Requesting Google Maps / live GPS location...', 'info');
+      const updatePosition = (pos) => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        const coords = [latitude, longitude];
+        lastLiveCoords = coords;
+        const timestamp = new Date(pos.timestamp).toLocaleTimeString('en-IN', {
+          hour: '2-digit', minute: '2-digit', second: '2-digit'
+        });
+
+        // Always keep Google Maps iframe & external link synced to live location
+        const embedUrl = `https://maps.google.com/maps?q=${latitude},${longitude}&z=14&output=embed`;
+        document.getElementById('googleMapsIframe').src = embedUrl;
+        document.getElementById('openInGoogleMapsLink').href = `https://www.google.com/maps?q=${latitude},${longitude}`;
+
+        if (!showingGoogleEmbed && map) {
+          if (liveGpsMarker) map.removeLayer(liveGpsMarker);
+          if (liveGpsCircle) map.removeLayer(liveGpsCircle);
+
+          liveGpsCircle = L.circle(coords, {
+            radius: Math.min(accuracy, 300),
+            color: '#10b981',
+            fillColor: '#10b981',
+            fillOpacity: 0.15
+          }).addTo(map);
+
+          const gpsIcon = L.divIcon({
+            className: '',
+            html: `<div style="width:18px;height:18px;border-radius:50%;background:#10b981;border:3px solid #fff;box-shadow:0 0 12px rgba(16,185,129,0.85);"></div>`,
+            iconSize: [18, 18],
+            iconAnchor: [9, 9]
+          });
+
+          liveGpsMarker = L.marker(coords, { icon: gpsIcon })
+            .addTo(map)
+            .bindPopup(`<b>Your Live GPS Location</b><br>Lat: ${latitude.toFixed(5)}<br>Lng: ${longitude.toFixed(5)}<br>Accuracy: &plusmn;${Math.round(accuracy)}m<br>Updated: ${timestamp}`)
+            .openPopup();
+
+          map.setView(coords, 14);
+        }
+
+        document.getElementById('liveGpsBanner').classList.remove('hidden');
+        document.getElementById('liveGpsCoords').textContent = `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+        document.getElementById('liveGpsAccuracy').textContent = `(±${Math.round(accuracy)}m)`;
+        document.getElementById('liveGpsTimestamp').textContent = `• Updated ${timestamp}`;
+      };
+
+      const onError = (err) => {
+        showToast(`Could not get live location: ${err.message}`, 'error');
+      };
+
+      navigator.geolocation.getCurrentPosition(updatePosition, onError, { enableHighAccuracy: true });
+      if (liveGpsWatchId !== null) navigator.geolocation.clearWatch(liveGpsWatchId);
+      liveGpsWatchId = navigator.geolocation.watchPosition(updatePosition, onError, { enableHighAccuracy: true });
+    }
+
+    function stopLiveGps() {
+      if (liveGpsWatchId !== null) {
+        navigator.geolocation.clearWatch(liveGpsWatchId);
+        liveGpsWatchId = null;
+      }
+      document.getElementById('liveGpsBanner').classList.add('hidden');
+      showToast('Live GPS tracking stopped.', 'info');
+    }
+
+    function toggleGoogleEmbed() {
+      showingGoogleEmbed = !showingGoogleEmbed;
+      const mapEl = document.getElementById('deliveryMap');
+      const iframeEl = document.getElementById('googleMapsIframe');
+      const btn = document.getElementById('googleEmbedToggleBtn');
+      if (showingGoogleEmbed) {
+        mapEl.classList.add('hidden');
+        iframeEl.classList.remove('hidden');
+        if (lastLiveCoords) {
+          iframeEl.src = `https://maps.google.com/maps?q=${lastLiveCoords[0]},${lastLiveCoords[1]}&z=14&output=embed`;
+        } else {
+          iframeEl.src = 'https://maps.google.com/maps?q=India&z=5&output=embed';
+        }
+        btn.innerHTML = `<i class="fa-solid fa-route text-[#1e3a5f]"></i> Leaflet Route Map`;
+      } else {
+        iframeEl.classList.add('hidden');
+        mapEl.classList.remove('hidden');
+        btn.innerHTML = `<i class="fa-brands fa-google text-sky-600"></i> Google Maps Embed View`;
+        setTimeout(() => map.invalidateSize(), 100);
+      }
+    }
+
+    function drawRouteOnMap(route, shouldFitBounds = true) {
+      currentRoute = route;
+      const { startName, startCoords, endName, endCoords } = route;
+      const distance = route.distance || `${haversineKm(startCoords, endCoords)} km`;
+      if (startMarker) map.removeLayer(startMarker);
+      if (endMarker) map.removeLayer(endMarker);
+      if (routePolyline) map.removeLayer(routePolyline);
+      if (truckMarker) map.removeLayer(truckMarker);
+
+      const startIcon = L.divIcon({
+        className: '',
+        html: `<div style="width:18px;height:18px;border-radius:50%;background:#10b981;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></div>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9]
+      });
+      const endIcon = L.divIcon({
+        className: '',
+        html: `<div style="width:18px;height:18px;border-radius:50%;background:#ef4444;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></div>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9]
+      });
+      const truckIcon = L.divIcon({
+        className: '',
+        html: `<div class="truck-pin" style="width:32px;height:32px;"><i class="fa-solid fa-truck text-xs"></i></div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
+      });
+
+      startMarker = L.marker(startCoords, { icon: startIcon })
+        .addTo(map)
+        .bindPopup(`<b>Start Point</b><br>${startName}`);
+
+      endMarker = L.marker(endCoords, { icon: endIcon })
+        .addTo(map)
+        .bindPopup(`<b>End Point</b><br>${endName}`);
+
+      routePolyline = L.polyline([startCoords, endCoords], {
+        color: '#0f2942',
+        weight: 4,
+        dashArray: '8, 8',
+        opacity: 0.85
+      }).addTo(map);
+
+      truckMarker = L.marker(startCoords, { icon: truckIcon })
+        .addTo(map)
+        .bindPopup(`<b>Delivery Vehicle</b><br>${startName} &rarr; ${endName}`);
+
+      if (shouldFitBounds) {
+        map.fitBounds(routePolyline.getBounds(), { padding: [45, 45] });
+      }
+
+      document.getElementById('activeRouteSubtitle').innerHTML =
+        `Showing route: <strong>${startName}</strong> &rarr; <strong>${endName}</strong>`;
+      document.getElementById('routeDistanceBadge').innerHTML =
+        `<i class="fa-solid fa-road mr-1 text-amber-500"></i> ~${distance}`;
+
+      animProgress = 0;
+    }
+
+    function startTruckAnimation() {
+      if (animFrame) cancelAnimationFrame(animFrame);
+      function step() {
+        if (isAnimating && truckMarker && currentRoute) {
+          animProgress += 0.0025;
+          if (animProgress > 1) animProgress = 0;
+          const [sLat, sLng] = currentRoute.startCoords;
+          const [eLat, eLng] = currentRoute.endCoords;
+          const lat = sLat + (eLat - sLat) * animProgress;
+          const lng = sLng + (eLng - sLng) * animProgress;
+          truckMarker.setLatLng([lat, lng]);
+        }
+        animFrame = requestAnimationFrame(step);
+      }
+      animFrame = requestAnimationFrame(step);
+    }
+
+    function toggleTruckAnimation() {
+      isAnimating = !isAnimating;
+      const btn = document.getElementById('animToggleBtn');
+      btn.innerHTML = isAnimating
+        ? `<i class="fa-solid fa-pause mr-1"></i> Pause Truck`
+        : `<i class="fa-solid fa-play mr-1"></i> Resume Truck`;
+    }
+
+    function applyPresetRoute() {
+      const key = document.getElementById('presetRoute').value;
+      if (key !== 'custom' && PRESET_ROUTES[key]) {
+        const preset = PRESET_ROUTES[key];
+        document.getElementById('startLocation').value = preset.startName;
+        document.getElementById('endLocation').value = preset.endName;
+        drawRouteOnMap(preset);
+      }
+    }
+
+    function previewCustomRoute() {
+      const startName = document.getElementById('startLocation').value.trim();
+      const endName = document.getElementById('endLocation').value.trim();
+      if (!startName || !endName) {
+        showToast('Please enter both Starting and Ending points.', 'error');
+        return;
+      }
+      const startCoords = resolveCoordsFromText(startName, [12.9538, 77.5015]);
+      const endCoords = resolveCoordsFromText(endName, [19.0760, 72.8777]);
+      drawRouteOnMap({
+        startName,
+        startCoords,
+        endName,
+        endCoords,
+        distance: `${haversineKm(startCoords, endCoords)} km`
+      });
+      showToast('Map updated with selected India route.', 'info');
+    }
+
+    /* =====================================================================
+       6. TRACKING HISTORY & CLICKABLE RECORDS TABLE
+       ===================================================================== */
+    function getSeedTrackingData() {
+      return [
+        {
+          id: 'DM-IND-1042',
+          startName: 'Bengaluru Hub',
+          startCoords: [12.9538, 77.5015],
+          endName: 'Mumbai West',
+          endCoords: [19.0760, 72.8777],
+          distance: '984 km',
+          vehicle: 'DM Truck #04 (Darryl)',
+          status: 'In Transit',
+          createdAt: 'Dec 17, 2026 09:45 AM'
+        },
+        {
+          id: 'DM-IND-1041',
+          startName: 'New Delhi Hub',
+          startCoords: [28.6139, 77.2090],
+          endName: 'Bengaluru Hub',
+          endCoords: [12.9538, 77.5015],
+          distance: '2,175 km',
+          vehicle: 'DM Freight #02 (Lonny)',
+          status: 'In Transit',
+          createdAt: 'Dec 17, 2026 08:20 AM'
+        },
+        {
+          id: 'DM-IND-1040',
+          startName: 'Gnana Bharathi',
+          startCoords: [12.9538, 77.5015],
+          endName: 'Kempegowda Airport',
+          endCoords: [13.1986, 77.7066],
+          distance: '42 km',
+          vehicle: 'DM Van #07 (Nate)',
+          status: 'Dispatched',
+          createdAt: 'Dec 16, 2026 06:10 PM'
+        },
+        {
+          id: 'DM-IND-1039',
+          startName: 'Chennai Port',
+          startCoords: [13.0827, 80.2707],
+          endName: 'Hyderabad Central',
+          endCoords: [17.3850, 78.4867],
+          distance: '627 km',
+          vehicle: 'DM Express #09 (Madge)',
+          status: 'Delivered',
+          createdAt: 'Dec 16, 2026 02:30 PM'
+        }
+      ];
+    }
+
+    function getTrackingHistory() {
+      try {
+        const raw = safeGetItem(STORAGE_TRACKING_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+      const seed = getSeedTrackingData();
+      safeSetItem(STORAGE_TRACKING_KEY, JSON.stringify(seed));
+      return seed;
+    }
+
+    function saveTrackingHistory(list) {
+      safeSetItem(STORAGE_TRACKING_KEY, JSON.stringify(list));
+      renderHistoryTable();
+      renderAdminTrackingTable();
+      updateStats();
+    }
+
+    function generateTrackingId() {
+      const rand = Math.floor(1000 + Math.random() * 9000);
+      return `DM-IND-${rand}`;
+    }
+
+    document.getElementById('trackingForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+      const startName = document.getElementById('startLocation').value.trim();
+      const endName = document.getElementById('endLocation').value.trim();
+      const vehicle = document.getElementById('vehicleName').value.trim();
+      const status = document.getElementById('shipmentStatus').value;
+
+      const startCoords = resolveCoordsFromText(startName, [12.9538, 77.5015]);
+      const endCoords = resolveCoordsFromText(endName, [19.0760, 72.8777]);
+      const distance = `${haversineKm(startCoords, endCoords)} km`;
+      const newId = generateTrackingId();
+
+      const now = new Date();
+      const createdAt = now.toLocaleString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric',
+        hour: '2-digit', minute: '2-digit'
+      });
+
+      const entry = {
+        id: newId,
+        startName,
+        startCoords,
+        endName,
+        endCoords,
+        distance,
+        vehicle,
+        status,
+        createdAt
+      };
+
+      const history = getTrackingHistory();
+      history.unshift(entry);
+      selectedTrackingId = newId;
+      saveTrackingHistory(history);
+
+      if (showingGoogleEmbed) {
+        toggleGoogleEmbed();
+      }
+      drawRouteOnMap(entry, true);
+
+      document.getElementById('latestIdValue').textContent = newId;
+      document.getElementById('latestIdBox').classList.remove('hidden');
+      showToast(`Tracking ID ${newId} created and selected on map!`, 'success');
+    });
+
+    function getStatusBadge(status) {
+      if (status === 'Delivered') {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700"><i class="fa-solid fa-check text-[10px]"></i> Delivered</span>`;
+      }
+      if (status === 'Dispatched') {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-700"><i class="fa-solid fa-paper-plane text-[10px]"></i> Dispatched</span>`;
+      }
+      if (status === 'Out for Delivery') {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-700"><i class="fa-solid fa-box text-[10px]"></i> Out for Delivery</span>`;
+      }
+      if (status === 'Delayed') {
+        return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-700"><i class="fa-solid fa-clock text-[10px]"></i> Delayed</span>`;
+      }
+      return `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800"><i class="fa-solid fa-truck-fast text-[10px]"></i> In Transit</span>`;
+    }
+
+    function renderHistoryTable() {
+      const tbody = document.getElementById('historyTableBody');
+      const emptyState = document.getElementById('emptyHistoryState');
+      const query = (document.getElementById('historySearch').value || '').trim().toLowerCase();
+      const history = getTrackingHistory().filter(item =>
+        !query ||
+        item.id.toLowerCase().includes(query) ||
+        item.startName.toLowerCase().includes(query) ||
+        item.endName.toLowerCase().includes(query)
+      );
+
+      if (history.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      tbody.innerHTML = history.map(item => {
+        const isSelected = selectedTrackingId === item.id;
+        const rowClasses = isSelected
+          ? 'bg-sky-50/90 ring-1 ring-inset ring-sky-300 transition cursor-pointer'
+          : 'hover:bg-slate-50 transition cursor-pointer';
+        const pillClasses = isSelected
+          ? 'bg-[#0f2942] text-amber-300 border-[#0f2942] shadow-sm'
+          : 'bg-slate-100 text-[#0f2942] border-slate-300 hover:bg-[#0f2942] hover:text-white';
+        return `
+        <tr onclick="loadTrackingOnMap('${item.id}')" class="${rowClasses}">
+          <td class="px-5 py-3.5 whitespace-nowrap">
+            <button type="button" onclick="event.stopPropagation(); loadTrackingOnMap('${item.id}')"
+              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border font-mono font-bold text-xs transition ${pillClasses}">
+              <i class="fa-solid fa-route text-[10px]"></i>
+              ${item.id}
+            </button>
+          </td>
+          <td class="px-5 py-3.5 text-xs sm:text-sm text-slate-800 whitespace-nowrap">
+            <span class="inline-flex items-center gap-2 font-medium">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 shadow-sm"></span>
+              ${item.startName}
+            </span>
+          </td>
+          <td class="px-5 py-3.5 text-xs sm:text-sm text-slate-800 whitespace-nowrap">
+            <span class="inline-flex items-center gap-2 font-medium">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0 shadow-sm"></span>
+              ${item.endName}
+            </span>
+          </td>
+          <td class="px-5 py-3.5 whitespace-nowrap">${getStatusBadge(item.status)}</td>
+          <td class="px-5 py-3.5 text-xs text-slate-500 whitespace-nowrap">${item.createdAt}</td>
+          <td class="px-5 py-3.5 text-right whitespace-nowrap">
+            <button type="button" onclick="event.stopPropagation(); deleteTracking('${item.id}')" title="Delete Tracking ID"
+              class="px-2.5 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold transition">
+              <i class="fa-solid fa-trash"></i> Delete
+            </button>
+          </td>
+        </tr>
+      `;
+      }).join('');
+    }
+
+    function loadTrackingOnMap(id) {
+      const item = getTrackingHistory().find(x => x.id === id);
+      if (!item) return;
+      selectedTrackingId = item.id;
+      switchView('dashboard');
+      if (showingGoogleEmbed) {
+        toggleGoogleEmbed();
+      }
+      document.getElementById('startLocation').value = item.startName;
+      document.getElementById('endLocation').value = item.endName;
+      document.getElementById('vehicleName').value = item.vehicle;
+      document.getElementById('shipmentStatus').value = item.status;
+      renderHistoryTable();
+      setTimeout(() => {
+        if (map) {
+          map.invalidateSize();
+          drawRouteOnMap(item, true);
+        }
+        const mapSection = document.getElementById('mapSection');
+        if (mapSection) {
+          mapSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 100);
+      showToast(`Loaded ${item.id}: ${item.startName} → ${item.endName}`, 'success');
+    }
+
+    function deleteTracking(id) {
+      const updated = getTrackingHistory().filter(x => x.id !== id);
+      if (selectedTrackingId === id) {
+        selectedTrackingId = null;
+      }
+      saveTrackingHistory(updated);
+      showToast(`Deleted tracking ID ${id}`, 'info');
+    }
+
+    function clearAllHistory() {
+      saveTrackingHistory([]);
+      showToast('All tracking history cleared.', 'info');
+    }
+
+    function updateStats() {
+      const history = getTrackingHistory();
+      const total = history.length;
+      const inTransit = history.filter(h => h.status === 'In Transit').length;
+      const activeCount = history.filter(h => h.status !== 'Delivered').length;
+      const delivered = history.filter(h => h.status === 'Delivered').length;
+      const userCount = getUsers().length;
+
+      document.getElementById('statTotalShipments').textContent = total;
+      document.getElementById('statInTransit').textContent = inTransit;
+      document.getElementById('statDelivered').textContent = delivered;
+      document.getElementById('statAccounts').textContent = userCount;
+
+      const akTotal = document.getElementById('adminKpiTotal');
+      const akActive = document.getElementById('adminKpiActive');
+      const akDelivered = document.getElementById('adminKpiDelivered');
+      const akUsers = document.getElementById('adminKpiUsers');
+      if (akTotal) akTotal.textContent = total;
+      if (akActive) akActive.textContent = activeCount;
+      if (akDelivered) akDelivered.textContent = delivered;
+      if (akUsers) akUsers.textContent = userCount;
+    }
+
+    function scrollToAdminSection() {
+      switchView('admin');
+    }
+
+    /* =====================================================================
+       6B. ADMIN BLOCK FUNCTIONALITIES
+       ===================================================================== */
+    function renderAdminPanel() {
+      renderAdminBlock();
+    }
+
+    function renderAdminBlock() {
+      renderAdminTrackingTable();
+      renderAdminUsersTable();
+      updateStats();
+    }
+
+    function renderAdminTrackingTable() {
+      const tbody = document.getElementById('adminTrackingTableBody');
+      const emptyState = document.getElementById('adminEmptyTrackingState');
+      if (!tbody) return;
+      const history = getTrackingHistory();
+      if (history.length === 0) {
+        tbody.innerHTML = '';
+        if (emptyState) emptyState.classList.remove('hidden');
+        return;
+      }
+      if (emptyState) emptyState.classList.add('hidden');
+      const statuses = ['In Transit', 'Dispatched', 'Out for Delivery', 'Delivered', 'Delayed'];
+
+      tbody.innerHTML = history.map(item => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="px-4 py-3 whitespace-nowrap font-mono font-bold text-[#0f2942]">
+            ${item.id}
+            <div class="text-[10px] font-sans font-normal text-slate-400">${item.createdAt}</div>
+          </td>
+          <td class="px-4 py-3 whitespace-nowrap text-slate-700">
+            <span class="font-semibold text-emerald-700">${item.startName}</span>
+            <i class="fa-solid fa-arrow-right text-[10px] text-slate-400 mx-1"></i>
+            <span class="font-semibold text-rose-700">${item.endName}</span>
+          </td>
+          <td class="px-4 py-3 whitespace-nowrap">
+            <select onchange="updateTrackingStatus('${item.id}', this.value)"
+              class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0f2942]">
+              ${statuses.map(s => `<option value="${s}" ${item.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
+          </td>
+          <td class="px-4 py-3 whitespace-nowrap">
+            <input type="text" value="${(item.vehicle || '').replace(/"/g, '&quot;')}"
+              onchange="updateTrackingVehicle('${item.id}', this.value)"
+              class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs w-44 focus:outline-none focus:ring-2 focus:ring-[#0f2942]" />
+          </td>
+          <td class="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+            <button type="button" onclick="loadTrackingOnMap('${item.id}')"
+              class="px-2.5 py-1 rounded-md bg-sky-50 hover:bg-sky-100 text-sky-700 font-semibold transition">
+              <i class="fa-solid fa-map-location-dot"></i> View on Map
+            </button>
+            <button type="button" onclick="deleteTracking('${item.id}')"
+              class="px-2.5 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold transition">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function updateTrackingStatus(id, newStatus) {
+      const list = getTrackingHistory().map(item =>
+        item.id === id ? { ...item, status: newStatus } : item
+      );
+      saveTrackingHistory(list);
+      showToast(`Updated ${id} status to "${newStatus}".`, 'success');
+    }
+
+    function updateTrackingVehicle(id, newVehicle) {
+      const clean = (newVehicle || '').trim();
+      if (!clean) return;
+      const list = getTrackingHistory().map(item =>
+        item.id === id ? { ...item, vehicle: clean } : item
+      );
+      saveTrackingHistory(list);
+      showToast(`Updated vehicle/driver for ${id}.`, 'info');
+    }
+
+    function handleAdminQuickDispatch(e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      const startName = document.getElementById('adminStartInput').value.trim();
+      const endName = document.getElementById('adminEndInput').value.trim();
+      const vehicle = document.getElementById('adminVehicleInput').value.trim();
+      const status = document.getElementById('adminStatusInput').value;
+      if (!startName || !endName || !vehicle) return false;
+
+      const startCoords = resolveCoordsFromText(startName, [12.9538, 77.5015]);
+      const endCoords = resolveCoordsFromText(endName, [19.0760, 72.8777]);
+      const newId = generateTrackingId();
+      const createdAt = new Date().toLocaleString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric',
+        hour: '2-digit', minute: '2-digit'
+      });
+
+      const entry = {
+        id: newId,
+        startName,
+        startCoords,
+        endName,
+        endCoords,
+        distance: `${haversineKm(startCoords, endCoords)} km`,
+        vehicle,
+        status,
+        createdAt
+      };
+
+      const history = getTrackingHistory();
+      history.unshift(entry);
+      selectedTrackingId = newId;
+      saveTrackingHistory(history);
+      document.getElementById('adminQuickDispatchForm').reset();
+      showToast(`Admin dispatched ${newId}: ${startName} → ${endName}`, 'success');
+      return false;
+    }
+
+    function renderAdminUsersTable() {
+      const tbody = document.getElementById('adminUsersTableBody');
+      if (!tbody) return;
+      const users = getUsers();
+      tbody.innerHTML = users.map(u => {
+        const isDefault = u.email.toLowerCase() === DEFAULT_ADMIN_EMAIL;
+        const role = isDefault ? 'Admin' : (u.role || 'User');
+        const badge = role === 'Admin'
+          ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200"><i class="fa-solid fa-shield-halved text-[9px]"></i> Admin</span>`
+          : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200"><i class="fa-solid fa-user text-[9px]"></i> User</span>`;
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">${u.name}</td>
+            <td class="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">${u.email}</td>
+            <td class="px-4 py-3 whitespace-nowrap">${badge}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
+              ${isDefault
+                ? `<span class="text-[11px] text-slate-400 italic">Protected Default Admin</span>`
+                : `
+                  <button type="button" onclick="toggleUserRole('${u.email}')"
+                    class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition">
+                    ${role === 'Admin' ? 'Demote to User' : 'Promote to Admin'}
+                  </button>
+                  <button type="button" onclick="removeUser('${u.email}')"
+                    class="px-2.5 py-1 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold transition">
+                    Remove
+                  </button>
+                `}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function toggleUserRole(email) {
+      const target = email.toLowerCase();
+      if (target === DEFAULT_ADMIN_EMAIL) return;
+      const users = getUsers().map(u => {
+        if (u.email.toLowerCase() === target) {
+          const nextRole = u.role === 'Admin' ? 'User' : 'Admin';
+          showToast(`${u.name} is now ${nextRole}.`, 'success');
+          return { ...u, role: nextRole };
+        }
+        return u;
+      });
+      saveUsers(users);
+    }
+
+    function removeUser(email) {
+      const target = email.toLowerCase();
+      if (target === DEFAULT_ADMIN_EMAIL) {
+        showToast('Cannot remove the default admin account.', 'error');
+        return;
+      }
+      const updated = getUsers().filter(u => u.email.toLowerCase() !== target);
+      saveUsers(updated);
+      showToast(`Removed user ${email}.`, 'info');
+    }
+
+    function exportTrackingCSV() {
+      const history = getTrackingHistory();
+      if (history.length === 0) {
+        showToast('No tracking records to export.', 'error');
+        return;
+      }
+      const header = ['Tracking ID', 'Start Point', 'End Point', 'Distance', 'Vehicle / Driver', 'Status', 'Created At'];
+      const rows = history.map(h => [
+        h.id, h.startName, h.endName, h.distance || '', h.vehicle || '', h.status || '', h.createdAt || ''
+      ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+      const csv = [header.join(','), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `dunder-mifflin-india-trackings-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Exported tracking records to CSV!', 'success');
+    }
+
+    function resetDemoData() {
+      const seed = getSeedTrackingData();
+      selectedTrackingId = seed[0].id;
+      saveTrackingHistory(seed);
+      if (map) drawRouteOnMap(seed[0], true);
+      showToast('Demo tracking data restored.', 'success');
+    }
+
+    function confirmClearAllRecords() {
+      document.getElementById('adminClearConfirmBox').classList.remove('hidden');
+    }
+
+    function cancelClearAllRecords() {
+      document.getElementById('adminClearConfirmBox').classList.add('hidden');
+    }
+
+    function executeClearAllRecords() {
+      selectedTrackingId = null;
+      saveTrackingHistory([]);
+      document.getElementById('adminClearConfirmBox').classList.add('hidden');
+      showToast('All tracking records have been cleared.', 'info');
+    }
+
+    function switchView(view) {
+      const dashboardView = document.getElementById('dashboardView');
+      const adminSection = document.getElementById('adminSection');
+      const navDashBtn = document.getElementById('navDashboardBtn');
+      const navAdminBtn = document.getElementById('navAdminBtn');
+
+      if (view === 'admin') {
+        if (dashboardView) dashboardView.style.display = 'none';
+        if (adminSection) adminSection.style.display = 'block';
+        if (navDashBtn) navDashBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-white/10 hover:bg-white/25 border border-white/20 transition flex items-center gap-1.5';
+        if (navAdminBtn) navAdminBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition flex items-center gap-1.5';
+        renderAdminBlock();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        if (dashboardView) dashboardView.style.display = 'block';
+        if (adminSection) adminSection.style.display = 'none';
+        if (navDashBtn) navDashBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-white/20 hover:bg-white/30 transition flex items-center gap-1.5';
+        if (navAdminBtn) navAdminBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-white/10 hover:bg-white/25 border border-white/20 transition flex items-center gap-1.5';
+        if (map) {
+          setTimeout(() => {
+            try { map.invalidateSize(); } catch (e) {}
+          }, 120);
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    /* =====================================================================
+       7. PROJECT SOURCE FILES VIEWER (HTML, CSS, JS, NODE.JS, PACKAGE.JSON)
+       ===================================================================== */
+    const PROJECT_FILES = {
+      'index.html': `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dunder Mifflin India | Supply Chain & Delivery Tracker</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="brand">DUNDER MIFFLIN India Logistics</div>
+    <nav id="auth-area">
+      <button onclick="openAuth()">Login / Create Account</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section id="slider" class="hero-slider">
+      <div class="slide active">Bengaluru (Gnana Bharathi) Central Hub</div>
+      <div class="slide">Live Google Maps &amp; GPS Tracking</div>
+      <div class="slide">Pan-India Branch Delivery Network</div>
+    </section>
+
+    <section class="grid">
+      <form id="trackingForm" class="card">
+        <h3>Generate Tracking ID (DM-IND)</h3>
+        <input id="startLocation" placeholder="Starting Point" value="Bengaluru, KA" required />
+        <input id="endLocation" placeholder="Ending Point" value="Mumbai, MH" required />
+        <input id="vehicleName" placeholder="Vehicle Name" value="DM Truck #04" required />
+        <select id="status">
+          <option>In Transit</option>
+          <option>Dispatched</option>
+          <option>Delivered</option>
+        </select>
+        <button type="submit">Generate & Save Tracking ID</button>
+      </form>
+      <div class="card">
+        <div id="map" style="height: 380px;"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>Previous Tracking IDs</h3>
+      <ul id="historyList"></ul>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>
+  <script src="app.js"><\/script>
+</body>
+</html>`,
+
+      'style.css': `:root {
+  --dm-navy: #0f2942;
+  --dm-amber: #f59e0b;
+  --dm-bg: #f1f5f9;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter', system-ui, sans-serif;
+  background: var(--dm-bg);
+  color: #0f172a;
+}
+
+.navbar {
+  background: var(--dm-navy);
+  color: #ffffff;
+  padding: 1rem 2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 4px solid var(--dm-amber);
+}
+
+.container {
+  max-width: 1200px;
+  margin: 1.5rem auto;
+  padding: 0 1rem;
+  display: grid;
+  gap: 1.5rem;
+}
+
+.hero-slider {
+  background: linear-gradient(120deg, #0b1f33, #1e4976);
+  color: white;
+  border-radius: 14px;
+  padding: 3rem 2rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 1.25rem;
+}
+
+.card {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 1.25rem;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}`,
+
+      'app.js': `// Frontend logic for Dunder Mifflin India Supply Chain Tracker
+const API_BASE = 'http://localhost:3000/api';
+
+// Centered on India
+const map = L.map('map').setView([22.5937, 78.9629], 5);
+L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+  subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+  attribution: '&copy; Google Maps'
+}).addTo(map);
+
+async function registerAccount(name, email, password) {
+  const res = await fetch(\`\${API_BASE}/register\`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, email, password })
+  });
+  return res.json();
+}
+
+async function loginAccount(email, password) {
+  const res = await fetch(\`\${API_BASE}/login\`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password })
+  });
+  return res.json();
+}
+
+async function createTrackingRecord(payload) {
+  const res = await fetch(\`\${API_BASE}/tracking\`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  return res.json();
+}`,
+
+      'server.js': `// Node.js + Express Backend for Dunder Mifflin India Supply Chain Tracker
+const express = require('express');
+const cors = require('cors');
+const crypto = require('crypto');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+app.use(cors());
+app.use(express.json());
+app.use(express.static(__dirname));
+
+// In-memory demo store (replace with MongoDB/PostgreSQL in production)
+const users = [
+  { id: '1', name: 'Michael Scott', email: 'michael@dundermifflin.com', password: 'paper123' }
+];
+const trackingHistory = [];
+
+// POST /api/register - Create a new user account
+app.post('/api/register', (req, res) => {
+  const { name, email, password } = req.body;
+  if (!name || !email || !password) {
+    return res.status(400).json({ error: 'Name, email, and password are required.' });
+  }
+  const exists = users.find(u => u.email.toLowerCase() === email.toLowerCase());
+  if (exists) {
+    return res.status(409).json({ error: 'Account already exists.' });
+  }
+  const user = { id: crypto.randomUUID(), name, email, password };
+  users.push(user);
+  res.status(201).json({ message: 'Account created', user: { id: user.id, name: user.name, email: user.email } });
+});
+
+// POST /api/login - Authenticate user
+app.post('/api/login', (req, res) => {
+  const { email, password } = req.body;
+  const user = users.find(u => u.email.toLowerCase() === (email || '').toLowerCase() && u.password === password);
+  if (!user) {
+    return res.status(401).json({ error: 'Invalid credentials.' });
+  }
+  res.json({ message: 'Login successful', user: { id: user.id, name: user.name, email: user.email } });
+});
+
+// GET /api/tracking - List all India tracking IDs
+app.get('/api/tracking', (req, res) => {
+  res.json(trackingHistory);
+});
+
+// POST /api/tracking - Create and store a new Vehicle Tracking ID (DM-IND-XXXX)
+app.post('/api/tracking', (req, res) => {
+  const { startLocation, endLocation, vehicleName, status } = req.body;
+  const id = \`DM-IND-\${Math.floor(1000 + Math.random() * 9000)}\`;
+  const record = {
+    id,
+    startLocation,
+    endLocation,
+    vehicleName,
+    status: status || 'In Transit',
+    createdAt: new Date().toISOString()
+  };
+  trackingHistory.unshift(record);
+  res.status(201).json(record);
+});
+
+// PATCH /api/admin/tracking/:id - Update shipment status or vehicle/driver
+app.patch('/api/admin/tracking/:id', (req, res) => {
+  const item = trackingHistory.find(t => t.id === req.params.id);
+  if (!item) return res.status(404).json({ error: 'Tracking ID not found.' });
+  if (req.body.status) item.status = req.body.status;
+  if (req.body.vehicleName) item.vehicleName = req.body.vehicleName;
+  res.json(item);
+});
+
+// DELETE /api/admin/tracking/:id - Delete a tracking record
+app.delete('/api/admin/tracking/:id', (req, res) => {
+  const idx = trackingHistory.findIndex(t => t.id === req.params.id);
+  if (idx === -1) return res.status(404).json({ error: 'Tracking ID not found.' });
+  trackingHistory.splice(idx, 1);
+  res.json({ message: 'Deleted', id: req.params.id });
+});
+
+// GET /api/admin/users - List all registered users (without passwords)
+app.get('/api/admin/users', (req, res) => {
+  res.json(users.map(({ password, ...safe }) => safe));
+});
+
+app.listen(PORT, () => {
+  console.log(\`Dunder Mifflin India server running at http://localhost:\${PORT}\`);
+});`,
+
+      'package.json': `{
+  "name": "dunder-mifflin-india-supply-tracker",
+  "version": "1.0.0",
+  "description": "Dunder Mifflin India Supply Chain & Delivery Tracker with Google Maps, Live GPS, Tracking IDs, and Express API",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  }
+}`
+    };
+
+    let activeSourceFile = 'index.html';
+
+    function openSourceModal() {
+      document.getElementById('sourceModal').classList.remove('hidden');
+      showSourceFile(activeSourceFile);
+    }
+
+    function closeSourceModal() {
+      document.getElementById('sourceModal').classList.add('hidden');
+    }
+
+    function showSourceFile(filename) {
+      activeSourceFile = filename;
+      document.getElementById('sourceCodeDisplay').textContent = PROJECT_FILES[filename] || '';
+      document.querySelectorAll('.src-tab').forEach(btn => {
+        if (btn.dataset.file === filename) {
+          btn.className = 'src-tab px-3 py-1.5 rounded-lg text-xs font-mono font-semibold bg-amber-500 text-slate-950';
+        } else {
+          btn.className = 'src-tab px-3 py-1.5 rounded-lg text-xs font-mono font-medium text-slate-300 hover:bg-slate-800';
+        }
+      });
+    }
+
+    function copyActiveSourceFile() {
+      copyText(PROJECT_FILES[activeSourceFile] || '', `Copied ${activeSourceFile} to clipboard!`);
+    }
+
+    /* =====================================================================
+       8. INITIALIZATION
+       ===================================================================== */
+    window.addEventListener('load', () => {
+      renderAuthUI();
+    });
+  </script>
+</body>
+</html>
